@@ -517,7 +517,7 @@ document.querySelectorAll('#views button').forEach(b=>b.onclick=()=>{const v=+b.
   const step=t=>{const k=Math.min(1,(t-t0)/480),q=1-Math.pow(1-k,3);S.yaw=y0+(ty-y0)*q;S.pitch=p0+(tp-p0)*q;draw();if(k<1)anim=requestAnimationFrame(step)};anim=requestAnimationFrame(step)});
 let drag=null;
 sv.addEventListener('pointerdown',e=>{if(S.mode!=='3d')return;drag=[e.clientX,e.clientY,S.yaw,S.pitch];sv.setPointerCapture(e.pointerId);sv.classList.add('dragging');cancelAnimationFrame(anim)});
-sv.addEventListener('pointermove',e=>{if(!drag)return;S.yaw=drag[2]+(e.clientX-drag[0])*.008;S.pitch=Math.max(-1.2,Math.min(1.2,drag[3]+(e.clientY-drag[1])*.008));
+sv.addEventListener('pointermove',e=>{if(!drag)return;S.yaw=drag[2]-(e.clientX-drag[0])*.008;S.pitch=Math.max(-1.2,Math.min(1.2,drag[3]-(e.clientY-drag[1])*.008));
   document.querySelectorAll('#views button').forEach(x=>x.setAttribute('aria-pressed','false'));draw()});
 const end=()=>{drag=null;sv.classList.remove('dragging')};sv.addEventListener('pointerup',end);sv.addEventListener('pointercancel',end);
 
