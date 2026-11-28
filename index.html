@@ -103,6 +103,14 @@ svg text{font-family:var(--font-body)}
 .tick{font-family:var(--font-mono)!important;font-size:11px;fill:var(--ink-3)}
 .node{cursor:pointer}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.fld{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--ink-2);min-width:0}
+.rng{display:flex;gap:8px;align-items:center}.rng input{flex:1;min-width:0;accent-color:var(--accent)}
+.rv{font-family:var(--font-mono);font-size:12px;min-width:3.5ch;text-align:right;color:var(--ink)}
+.tagchecks{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--ink)}
+.tagchecks label{display:inline-flex;gap:4px;align-items:center}
+.trow{display:flex;gap:6px;align-items:center;padding:3px 0}.trow input{flex:1;min-width:0}
+.trow .ct{font-family:var(--font-mono);font-size:11px;color:var(--ink-3);flex:none}
+.edit{gap:10px}
 </style>
 
 <div class="wrap">
@@ -137,14 +145,12 @@ svg text{font-family:var(--font-body)}
       </div>
     </div>
     <aside>
-      <section class="card" id="detail" aria-live="polite">
-        <h2>詳細</h2>
-        <p class="empty">点か名前をクリックすると、年・教員・説明・概念タグ・コメントが出ます。</p>
-      </section>
-      <section class="card">
-        <h2>概念タグ</h2>
+      <section class="card" id="detail" aria-live="polite"></section>
+      <section class="card" id="tagcard">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">概念タグ</h2><button class="lnk" id="tagEditBtn" hidden>タグを編集</button></div>
         <div class="chips" id="tags"></div>
-        <p class="note">タグを選ぶと、その概念が付いた出来事を年代順に結んだ糸が出ます。もう一度押すと解除。</p>
+        <div id="tagedit" hidden></div>
+        <p class="note" id="tagnote">タグを選ぶと、その概念が付いた出来事を年代順に結んだ糸が出ます。もう一度押すと解除。</p>
       </section>
       <section class="card" id="people">
         <h2>メンバー</h2>
@@ -164,9 +170,11 @@ svg text{font-family:var(--font-body)}
 </div>
 
 <script>
-/* ===== データ ===== x: −2 人間中心〜+2 人間以外の視点 / v: −2 感覚・身体〜+2 社会・システム */
-const TAGS=['記録・アーカイブ','ミュージック・コンクレート','アウラ・再アウラ化','サンプリング・シミュレーショニズム','スペクタクル','知覚・注意','インタラクション','制度とフレーム','サウンドスケープ','聴こえない音を聴く','人力と機械・循環','シミュレーション（意識）','シミュラークル・没場所性','生活のゲーム化','人新世のプラクティス','ハイパーオブジェクト','ハイポサブジェクト','シンギュラリティ・加速主義','AIの進化・リスク'];
-const EVENTS=[
+/* ===== 初期データ（保存先が空のときに使い、編集者が最初に編集したときに保存先へ登録する） =====
+   x: −2 人間中心〜+2 人間以外の視点 / v: −2 感覚・身体〜+2 社会・システム */
+const DEFAULT_TAG_NAMES=['記録・アーカイブ','ミュージック・コンクレート','アウラ・再アウラ化','サンプリング・シミュレーショニズム','スペクタクル','知覚・注意','インタラクション','制度とフレーム','サウンドスケープ','聴こえない音を聴く','人力と機械・循環','シミュレーション（意識）','シミュラークル・没場所性','生活のゲーム化','人新世のプラクティス','ハイパーオブジェクト','ハイポサブジェクト','シンギュラリティ・加速主義','AIの進化・リスク'];
+const DEFAULT_TAGS=DEFAULT_TAG_NAMES.map((name,i)=>({id:'t'+String(i).padStart(2,'0'),name,order:i}));
+const RAW=[
 {id:'carroll',y:1893,yl:'1893',label:'キャロル『シルヴィーとブルーノ』',title:'ルイス・キャロル『シルヴィーとブルーノ 完結編』',who:'前林',x:-1,v:0,tags:[11,12],d:'縮尺1：1の地図が登場する物語。地図と世界、シミュレーションとありのままの世界の関係を考える手がかり。'},
 {id:'atget',y:1910,yl:'1890s–1927',label:'アジェのパリ',title:'ジャン＝ウジェーヌ・アジェのパリの写真',who:'前林',x:-1.2,v:1.1,tags:[0,2,12],d:'消えゆくパリの街並みを記録した写真。ベンヤミンが論じた複製とアウラの問題につながる。'},
 {id:'dada',y:1916,yl:'1916〜',label:'ダダイズム',title:'ダダイズム',who:'前林',x:-0.8,v:1.2,tags:[4,7,3],d:'ファシズム、全体主義への抵抗としての芸術運動。のちのスペクタクル社会批判へ。'},
@@ -197,20 +205,28 @@ const EVENTS=[
 {id:'fieldwork',y:2026.3,yl:'2026',label:'フィールドワーク',title:'フィールドワーク（輪之内町）',who:'小林',x:0,v:-1.8,tags:[10,14,13,5,16],d:'ショベルカーの操作、地面を掘る、稲刈り、木の枝の粉砕、木からみかんを採る。機械にできることを、あえて人力で行う意義はあるのか。'},
 {id:'ai2027',y:2027,yl:'2027（予測）',label:'AI2027、博士並みのAI',title:'AI2027、博士並みのAI（予測）',who:'小林',x:1,v:2,tags:[18,17,13,4],d:'あと数年で社会環境が大きく変わるという予測。AI・ロボットが「すべて」をやってくれる時代、ヒトは何をするのか。'},
 ];
+const DEFAULT_EVENTS=RAW.map(e=>({...e,tags:e.tags.map(i=>DEFAULT_TAGS[i].id)}));
+const EVENT_FIELDS=['title','label','y','yl','who','x','v','tags','d'];
 const COLORS=['#D1603D','#2F8F83','#7A5BC7','#C99A1E','#3B7DD8','#C2477A'];
 
 /* ===== 年代の目盛り（密集部を広げる） ===== */
 const T=[[1890,0],[1945,.2],[1975,.4],[2000,.58],[2015,.8],[2027.5,1]];
-const toU=y=>{for(let i=1;i<T.length;i++)if(y<=T[i][0]){const[a,p]=T[i-1],[b,q]=T[i];return p+(y-a)/(b-a)*(q-p)}return 1};
+const toU=y=>{if(y<=T[0][0])return 0;for(let i=1;i<T.length;i++)if(y<=T[i][0]){const[a,p]=T[i-1],[b,q]=T[i];return p+(y-a)/(b-a)*(q-p)}return 1};
 const toYear=u=>{for(let i=1;i<T.length;i++)if(u<=T[i][1]){const[a,p]=T[i-1],[b,q]=T[i];return a+(u-p)/(q-p)*(b-a)}return 2027};
 const WIN=.035;
-const ALL=EVENTS;ALL.forEach(e=>e.u=toU(e.y));
-const BYID=Object.fromEntries(ALL.map(e=>[e.id,e]));
-const YEARS=[...new Set(ALL.map(e=>e.u))].sort((a,b)=>a-b);
 
 /* ===== 状態 ===== */
-const S={mode:'3d',u:toU(2005),sel:-1,focus:null,yaw:.75,pitch:.3,view:0};
-const D={people:[],comments:[],mode:'loading',canWrite:true,editC:null,editDraft:'',editP:null,editPName:'',editPColor:'',confirm:null,newColor:COLORS[0],formPerson:''};
+const S={mode:'3d',u:toU(2005),sel:null,focus:null,yaw:.75,pitch:.3,view:0};
+const D={people:[],comments:[],events:[],tags:[],mode:'loading',canWrite:false,
+  editC:null,editDraft:'',editP:null,editPName:'',editPColor:'',confirm:null,newColor:COLORS[0],formPerson:'',cDraft:{},
+  editE:null,eDraft:null,eErr:'',tagEdit:false,tagDraft:{},newTag:'',seeding:null};
+let ALL=[],BYID={},YEARS=[],TAGLIST=[];
+function rebuild(){const ev=D.events.length?D.events:DEFAULT_EVENTS,tg=D.tags.length?D.tags:DEFAULT_TAGS;
+  TAGLIST=[...tg].sort((a,b)=>(a.order||0)-(b.order||0));const ids=new Set(TAGLIST.map(t=>t.id));
+  ALL=ev.map(e=>({...e,y:+e.y||2000,x:+e.x||0,v:+e.v||0,tags:(e.tags||[]).filter(t=>ids.has(t))})).map(e=>({...e,u:toU(e.y)})).sort((a,b)=>a.u-b.u);
+  BYID=Object.fromEntries(ALL.map(e=>[e.id,e]));YEARS=[...new Set(ALL.map(e=>e.u))].sort((a,b)=>a-b);
+  if(S.sel&&!ids.has(S.sel))S.sel=null;if(S.focus&&!BYID[S.focus]&&D.editE!=='new')S.focus=null}
+const tagName=id=>(TAGLIST.find(t=>t.id===id)||{}).name||'';
 const VIEWS=[[.75,.3],[0,0],[Math.PI/2,0]];
 const $=id=>document.getElementById(id);
 const sv=$('sv'),strip=$('strip'),NS='http://www.w3.org/2000/svg';
@@ -219,7 +235,8 @@ function el(p,t,a,txt){const e=document.createElementNS(NS,t);for(const k in a)e
 function h(tag,props,...kids){const e=document.createElement(tag);if(props)for(const k in props){if(k==='class')e.className=props[k];else if(k.startsWith('on'))e.addEventListener(k.slice(2),props[k]);else if(k==='text')e.textContent=props[k];else e.setAttribute(k,props[k])}kids.forEach(c=>c!=null&&e.append(c));return e}
 const ov=(a,b)=>a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h;
 function segHit(s,r){let t0=0,t1=1;const dx=s[2]-s[0],dy=s[3]-s[1];const P=[-dx,dx,-dy,dy],Q=[s[0]-r.x,r.x+r.w-s[0],s[1]-r.y,r.y+r.h-s[1]];for(let i=0;i<4;i++){if(P[i]===0){if(Q[i]<0)return false}else{const t=Q[i]/P[i];if(P[i]<0){if(t>t1)return false;if(t>t0)t0=t}else{if(t<t0)return false;if(t<t1)t1=t}}}return true}
-const vis=e=>{const d=Math.abs(e.u-S.u);if(S.sel>=0)return e.tags.includes(S.sel)?(d<=WIN?2:1):0;return d<=WIN?2:0};
+const vis=e=>{const d=Math.abs(e.u-S.u);if(S.sel)return e.tags.includes(S.sel)?(d<=WIN?2:1):0;return d<=WIN?2:0};
+const busy=box=>{const a=document.activeElement;return !!(a&&box.contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))};
 
 /* コメントした人の色（メンバーの並び順） */
 const personById=id=>D.people.find(p=>p.id===id);
@@ -277,7 +294,7 @@ function draw3D(){
   const act=ALL.map((e,i)=>i).filter(i=>st[i]);
   for(let it=0;it<60;it++)for(let a=0;a<act.length;a++)for(let b=a+1;b<act.length;b++){const A=P[act[a]],B=P[act[b]];let dx=B.x-A.x,dy=B.y-A.y,d=Math.hypot(dx,dy);
     if(d<18){if(d<.01){dx=.6;dy=1;d=1.17}const m=(18-d)/2;A.x-=dx/d*m;A.y-=dy/d*m;B.x+=dx/d*m;B.y+=dy/d*m}}
-  if(S.sel>=0){const ids=[...act].sort((i,j)=>ALL[i].u-ALL[j].u);
+  if(S.sel){const ids=[...act].sort((i,j)=>ALL[i].u-ALL[j].u);
     el(G,'polyline',{points:ids.map(i=>P[i].x+','+P[i].y).join(' '),fill:'none',stroke:'var(--accent)','stroke-width':1.5,'stroke-dasharray':'6 4'});
     for(let n=1;n<ids.length;n++)SEG.push([P[ids[n-1]].x,P[ids[n-1]].y,P[ids[n]].x,P[ids[n]].y])}
   const NG=el(G,'g',{}),LG=el(G,'g',{});
@@ -316,7 +333,7 @@ function draw2D(){
   for(let it=0;it<80;it++)for(let a=0;a<act.length;a++)for(let b=a+1;b<act.length;b++){const A=P[act[a]],B=P[act[b]];let dx=B.x-A.x,dy=B.y-A.y,d=Math.hypot(dx,dy);
     if(d<24){if(d<.01){dx=1;dy=.6;d=1.17}const m=(24-d)/2;A.x-=dx/d*m;A.y-=dy/d*m;B.x+=dx/d*m;B.y+=dy/d*m}}
   const SEG=[...AX];
-  if(S.sel>=0){const ids=[...act].sort((i,j)=>ALL[i].u-ALL[j].u);el(G,'polyline',{points:ids.map(i=>P[i].x+','+P[i].y).join(' '),fill:'none',stroke:'var(--accent)','stroke-width':1.5,'stroke-dasharray':'6 4'});
+  if(S.sel){const ids=[...act].sort((i,j)=>ALL[i].u-ALL[j].u);el(G,'polyline',{points:ids.map(i=>P[i].x+','+P[i].y).join(' '),fill:'none',stroke:'var(--accent)','stroke-width':1.5,'stroke-dasharray':'6 4'});
     for(let n=1;n<ids.length;n++)SEG.push([P[ids[n-1]].x,P[ids[n-1]].y,P[ids[n]].x,P[ids[n]].y])}
   const NG=el(G,'g',{}),LG=el(G,'g',{});
   ALL.forEach((e,i)=>{if(!st[i])drawNode(NG,e,P[i],0,1)});
@@ -338,7 +355,7 @@ function draw2D(){
     if(best.r>0){leader(LG,p,best.bx,t.style.opacity);SEG.push(best.lead)}})}
 
 /* ===== 共通部品 ===== */
-const labelOf=e=>(S.sel>=0?(e.yl.split(/[ –〜（]/)[0]+' '):'')+e.label;
+const labelOf=e=>(S.sel?(String(e.yl||'').split(/[ –〜（]/)[0]+' '):'')+(e.label||e.title||'');
 /* 円をコメントした人の色で等分に塗る（2人なら左右半分ずつ） */
 function pie(g,p,r,cols){if(cols.length===1){el(g,'circle',{cx:p.x,cy:p.y,r,fill:cols[0]});return}
   const n=cols.length;cols.forEach((c,i)=>{const a0=-Math.PI/2+i*2*Math.PI/n,a1=a0+2*Math.PI/n;
@@ -349,16 +366,16 @@ function drawNode(g,e,p,s,sc){const r=(s===2?7:s===1?5.5:3)*sc,cols=colorsOf(e);
   if(s){if(cols.length)pie(n,p,r,cols);else el(n,'circle',{cx:p.x,cy:p.y,r,fill:'var(--ink)'})}
   else el(n,'circle',{cx:p.x,cy:p.y,r:cols.length?r+.5:r,fill:'none',stroke:cols.length?cols[0]:'var(--ink-3)','stroke-width':cols.length?1.5:1});
   el(n,'circle',{cx:p.x,cy:p.y,r:Math.max(r,8),fill:'transparent'});
-  n.style.opacity=s===2?1:s===1?.6:.5;bindPick(n,e);el(n,'title',{},e.yl+' '+e.title);
-  if(S.focus===e)el(g,'circle',{cx:p.x,cy:p.y,r:r+5,fill:'none',stroke:'var(--accent)','stroke-width':1.5})}
+  n.style.opacity=s===2?1:s===1?.6:.5;bindPick(n,e);el(n,'title',{},(e.yl||'')+' '+(e.title||''));
+  if(S.focus===e.id)el(g,'circle',{cx:p.x,cy:p.y,r:r+5,fill:'none',stroke:'var(--accent)','stroke-width':1.5})}
 function leader(g,p,b,op){const x=Math.max(b.x,Math.min(p.x,b.x+b.w)),y=Math.max(b.y,Math.min(p.y,b.y+b.h));
   const l=el(g,'line',{x1:p.x,y1:p.y,x2:x,y2:y,stroke:'var(--line-2)','stroke-width':1});l.style.opacity=op}
-function bindPick(n,e){n.addEventListener('pointerdown',ev=>ev.stopPropagation());n.addEventListener('click',()=>{if(S.focus!==e){D.editC=null;D.confirm=null}S.focus=e;showDetail();draw()})}
+function bindPick(n,e){n.addEventListener('pointerdown',ev=>ev.stopPropagation());n.addEventListener('click',()=>{if(S.focus!==e.id){D.editC=null;D.confirm=null;D.editE=null}S.focus=e.id;showDetail();draw()})}
 
 function drawStrip(){const w=strip.clientWidth||W;strip.setAttribute('viewBox',`0 0 ${w} 26`);strip.innerHTML='';
   const X=u=>8+u*(w-16);
   el(strip,'rect',{x:X(S.u-WIN),y:1,width:(w-16)*WIN*2,height:24,rx:5,fill:'var(--accent-bg)'});
-  ALL.forEach(e=>{const on=S.sel<0||e.tags.includes(S.sel),hl=S.sel>=0&&on,cols=colorsOf(e);
+  ALL.forEach(e=>{const on=!S.sel||e.tags.includes(S.sel),hl=!!S.sel&&on,cols=colorsOf(e);
     el(strip,'line',{x1:X(e.u),x2:X(e.u),y1:hl?3:8,y2:hl?23:18,stroke:on?(cols[0]||'var(--ink)'):'var(--line-2)','stroke-width':hl||cols.length?2:1.2})})}
 
 function drawLegend(){const g=$('legend');g.replaceChildren();
@@ -369,15 +386,63 @@ function drawLegend(){const g=$('legend');g.replaceChildren();
 function draw(){sv.innerHTML='';$('yl').textContent=Math.round(toYear(S.u));$('year').value=Math.round(S.u*1000);
   if(S.mode==='3d')draw3D();else draw2D();drawStrip();drawLegend()}
 
-/* ===== 詳細とコメント ===== */
-function showDetail(){const e=S.focus,box=$('detail');if(!e)return;
+/* ===== 詳細 ===== */
+function showDetail(){const box=$('detail');
+  const head=h('div',{class:'row',style:'justify-content:space-between;margin-bottom:8px'},h('h2',{style:'margin:0',text:'詳細'}),
+    D.canWrite&&D.editE==null?h('button',{class:'lnk',text:'＋ 出来事を追加',onclick:newEvent}):null);
+  if(D.editE!=null){box.replaceChildren(head,eventForm());return}
+  const e=BYID[S.focus];
+  if(!e){box.replaceChildren(head,h('p',{class:'empty',text:'点か名前をクリックすると、年・教員・説明・概念タグ・コメントが出ます。'}));return}
   const chips=h('div',{class:'chips'});
-  e.tags.forEach(ti=>chips.append(h('button',{class:'chip','aria-pressed':String(S.sel===ti),onclick:()=>setTag(ti),text:TAGS[ti]})));
-  box.replaceChildren(h('h2',{text:'詳細'}),h('p',{class:'t',text:e.title}),h('p',{class:'meta',text:e.yl+'　／　教員：'+e.who}),
-    h('p',{class:'d',text:e.d}),chips,h('button',{class:'btn',style:'margin-top:10px',onclick:()=>{S.u=e.u;draw()},text:'この年の断面へ'}),
+  e.tags.forEach(ti=>chips.append(h('button',{class:'chip','aria-pressed':String(S.sel===ti),onclick:()=>setTag(ti),text:tagName(ti)})));
+  const ops=h('div',{class:'row',style:'margin-top:10px'},h('button',{class:'btn',onclick:()=>{S.u=e.u;draw()},text:'この年の断面へ'}),
+    D.canWrite?h('button',{class:'btn',text:'この項目を編集',onclick:()=>editEvent(e)}):null);
+  box.replaceChildren(head,h('p',{class:'t',text:e.title||''}),h('p',{class:'meta',text:(e.yl||'')+'　／　教員：'+(e.who||'—')}),
+    h('p',{class:'d',text:e.d||''}),chips,ops,
     h('div',{class:'sub'},h('h3',{text:'コメント'}),h('div',{id:'clist'}),h('div',{id:'cform'})));
   renderComments();renderCForm()}
-function renderComments(){const e=S.focus,box=$('clist');if(!e||!box)return;box.replaceChildren();
+
+/* ===== 出来事の編集 ===== */
+function editEvent(e){D.editE=e.id;D.eErr='';D.confirm=null;D.eDraft={title:e.title||'',label:e.label||'',y:e.y,yl:e.yl||'',who:e.who||'',x:e.x,v:e.v,tags:[...e.tags],d:e.d||''};showDetail()}
+function newEvent(){const y=Math.round(toYear(S.u));D.editE='new';D.eErr='';D.confirm=null;D.eDraft={title:'',label:'',y,yl:String(y),who:'',x:0,v:0,tags:[],d:''};showDetail()}
+function eventForm(){const f=D.eDraft,isNew=D.editE==='new';
+  const fld=(lab,node)=>h('label',{class:'fld'},h('span',{text:lab}),node);
+  const txt=(k,ph,max)=>{const i=h('input',{type:'text',maxlength:String(max||120),placeholder:ph||''});i.value=f[k];i.addEventListener('input',()=>f[k]=i.value);return i};
+  const num=(k)=>{const i=h('input',{type:'text',inputmode:'decimal'});i.value=String(f[k]);i.addEventListener('input',()=>f[k]=i.value);return i};
+  const rng=(k)=>{const out=h('span',{class:'rv',text:(+f[k]).toFixed(1)});const i=h('input',{type:'range',min:'-2',max:'2',step:'0.1'});i.value=f[k];
+    i.addEventListener('input',()=>{f[k]=+i.value;out.textContent=(+i.value).toFixed(1)});return h('div',{class:'rng'},i,out)};
+  const ta=h('textarea',{maxlength:'2000'});ta.value=f.d;ta.addEventListener('input',()=>f.d=ta.value);
+  const tg=h('div',{class:'tagchecks'});TAGLIST.forEach(t=>{const c=h('input',{type:'checkbox'});c.checked=f.tags.includes(t.id);
+    c.addEventListener('change',()=>{f.tags=c.checked?[...new Set([...f.tags,t.id])]:f.tags.filter(x=>x!==t.id)});tg.append(h('label',null,c,' '+t.name))});
+  const del=D.confirm==='e:'+D.editE,nC=isNew?0:D.comments.filter(c=>c.ev===D.editE).length;
+  const err=h('p',{class:'err',text:D.eErr});err.hidden=!D.eErr;
+  return h('div',{class:'form edit'},
+    h('p',{class:'meta',style:'margin:0',text:isNew?'新しい出来事・作品':'編集中'}),
+    fld('タイトル',txt('title','例：ジョン・ケージ《4\'33"》',200)),
+    fld('図に出す短い名前',txt('label','例：ケージ《4\'33"》',60)),
+    h('div',{class:'row'},h('label',{class:'fld grow'},h('span',{text:'年（配置用の数値）'}),num('y')),h('label',{class:'fld grow'},h('span',{text:'年の書き方'}),txt('yl','例：1931 / 1936',30))),
+    fld('教員',txt('who','例：前林',30)),
+    fld('横の位置（−2 人間中心 〜 +2 人間以外の視点）',rng('x')),
+    fld('縦の位置（−2 感覚・身体 〜 +2 社会・システム）',rng('v')),
+    fld('説明',ta),
+    h('div',{class:'fld'},h('span',{text:'概念タグ'}),tg),
+    err,
+    h('div',{class:'row'},h('button',{class:'btn pri',text:'保存',onclick:saveEvent}),h('button',{class:'btn',text:'やめる',onclick:()=>{D.editE=null;showDetail()}}),
+      isNew?null:h('button',{class:'lnk warn',style:'margin-left:auto',text:del?(nC?'コメント'+nC+'件ごと削除':'本当に削除する'):'この項目を削除',onclick:()=>del?removeEvent(D.editE):askConfirm('e:'+D.editE,showDetail)})))}
+async function saveEvent(){const f=D.eDraft,y=parseFloat(String(f.y).replace(/[^\d.\-]/g,''));
+  const bad=!f.title.trim()?'タイトルを入力してください':!f.label.trim()?'図に出す短い名前を入力してください':!(y>=1800&&y<=2100)?'年は1800〜2100の数値で入力してください':'';
+  if(bad){D.eErr=bad;showDetail();return}
+  const id=D.editE==='new'?'ev'+uid():D.editE;
+  const doc={title:f.title.trim(),label:f.label.trim(),y,yl:f.yl.trim()||String(Math.floor(y)),who:f.who.trim(),x:+f.x,v:+f.v,tags:f.tags,d:f.d.trim()};
+  const ok=await tryWrite(async()=>{await seed();await db.doc('events/'+id).set(doc)});
+  if(!ok){D.eErr='保存できませんでした';showDetail();return}
+  D.editE=null;S.focus=id;S.u=toU(y);refreshAll()}
+async function removeEvent(id){D.confirm=null;
+  const ok=await tryWrite(async()=>{await seed();for(const c of D.comments.filter(c=>c.ev===id))await db.doc('comments/'+c.id).delete();await db.doc('events/'+id).delete()});
+  if(ok){D.editE=null;S.focus=null;refreshAll()}}
+
+/* ===== コメント ===== */
+function renderComments(){const e=BYID[S.focus],box=$('clist');if(!e||!box)return;box.replaceChildren();
   const list=D.comments.filter(c=>c.ev===e.id).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
   if(!list.length){box.append(h('p',{class:'empty',text:'まだコメントはありません。'}));return}
   list.forEach(c=>{const p=personById(c.person);const sw=h('span',{class:'sw'});sw.style.background=p?p.color:'var(--ink-3)';
@@ -396,12 +461,38 @@ function renderCForm(){const box=$('cform');if(!box)return;box.replaceChildren()
   if(!personById(D.formPerson))D.formPerson=D.people[0].id;
   const sel=h('select',{'aria-label':'コメントする人'});D.people.forEach(p=>{const o=h('option',{value:p.id,text:p.name});if(p.id===D.formPerson)o.selected=true;sel.append(o)});
   sel.addEventListener('change',()=>D.formPerson=sel.value);
-  const ta=h('textarea',{id:'ctext',placeholder:'この出来事から考えたこと、関心、発展したこと','aria-label':'コメント',maxlength:'2000'});
-  const err=h('p',{class:'err',hidden:''});ta.addEventListener('input',()=>err.hidden=true);
+  const evId=S.focus;
+  const ta=h('textarea',{id:'ctext',placeholder:'この出来事から考えたこと、関心、発展したこと','aria-label':'コメント',maxlength:'2000'});ta.value=D.cDraft[evId]||'';
+  const err=h('p',{class:'err',hidden:''});ta.addEventListener('input',()=>{err.hidden=true;D.cDraft[evId]=ta.value});
   box.append(h('div',{class:'form'},sel,ta,h('div',{class:'row'},h('button',{class:'btn pri',text:'コメントを追加',onclick:async()=>{
     const text=ta.value.trim();if(!text){err.textContent='コメントを入力してください';err.hidden=false;return}
-    const ok=await addComment({ev:S.focus.id,person:sel.value,text});if(ok)ta.value='';else{err.textContent='保存できませんでした。もう一度試してください';err.hidden=false}}})),err))}
+    const ok=await addComment({ev:evId,person:sel.value,text});if(ok){ta.value='';D.cDraft[evId]=''}else{err.textContent='保存できませんでした。もう一度試してください';err.hidden=false}}})),err))}
 function askConfirm(key,rerender){D.confirm=key;rerender();setTimeout(()=>{if(D.confirm===key){D.confirm=null;rerender()}},4000)}
+
+/* ===== 概念タグ ===== */
+function setTag(id){S.sel=S.sel===id?null:id;renderTags();if(!busy($('detail')))showDetail();draw()}
+function renderTags(){const box=$('tags');box.replaceChildren();
+  TAGLIST.forEach(t=>box.append(h('button',{class:'chip','aria-pressed':String(S.sel===t.id),onclick:()=>setTag(t.id)},t.name,h('span',{class:'n',text:String(ALL.filter(e=>e.tags.includes(t.id)).length)}))));
+  $('tagEditBtn').hidden=!D.canWrite;$('tagEditBtn').textContent=D.tagEdit?'編集を終える':'タグを編集';
+  const ed=$('tagedit');ed.hidden=!(D.tagEdit&&D.canWrite);box.hidden=!ed.hidden;$('tagnote').hidden=!ed.hidden;
+  if(ed.hidden)return;ed.replaceChildren();
+  TAGLIST.forEach(t=>{const i=h('input',{type:'text',maxlength:'40','aria-label':'タグ名'});i.value=D.tagDraft[t.id]??t.name;
+    i.addEventListener('input',()=>D.tagDraft[t.id]=i.value);
+    const save=async()=>{const v=(D.tagDraft[t.id]??t.name).trim();if(!v||v===t.name){delete D.tagDraft[t.id];return}
+      if(await tryWrite(async()=>{await seed();await db.doc('tags/'+t.id).update({name:v})}))delete D.tagDraft[t.id]};
+    i.addEventListener('keydown',ev=>{if(ev.key==='Enter')i.blur()});i.addEventListener('blur',save);
+    const n=ALL.filter(e=>e.tags.includes(t.id)).length,del=D.confirm==='t:'+t.id;
+    ed.append(h('div',{class:'trow'},i,h('span',{class:'ct',text:n+'件'}),h('button',{class:'lnk warn',text:del?'本当に削除':'削除',onclick:()=>del?removeTag(t):askConfirm('t:'+t.id,renderTags)})))});
+  const ni=h('input',{type:'text',maxlength:'40',placeholder:'新しいタグ名','aria-label':'新しいタグ名'});ni.value=D.newTag;ni.addEventListener('input',()=>D.newTag=ni.value);
+  const add=async()=>{const v=D.newTag.trim();if(!v)return;const id='t'+uid(),order=Math.max(0,...TAGLIST.map(t=>t.order||0))+1;
+    if(await tryWrite(async()=>{await seed();await db.doc('tags/'+id).set({name:v,order})})){D.newTag='';renderTags()}};
+  ni.addEventListener('keydown',ev=>{if(ev.key==='Enter')add()});
+  ed.append(h('div',{class:'trow',style:'margin-top:6px'},ni,h('button',{class:'btn pri sm',text:'追加',onclick:add})),
+    h('p',{class:'note',text:'名前はEnterか欄の外を押すと保存されます。タグを削除すると、各出来事からも外れます。'}))}
+$('tagEditBtn').onclick=()=>{D.tagEdit=!D.tagEdit;D.tagDraft={};renderTags()};
+async function removeTag(t){D.confirm=null;
+  const ok=await tryWrite(async()=>{await seed();for(const e of ALL.filter(e=>e.tags.includes(t.id)))await db.doc('events/'+e.id).update({tags:e.tags.filter(x=>x!==t.id)});await db.doc('tags/'+t.id).delete()});
+  if(ok&&S.sel===t.id)S.sel=null;refreshAll()}
 
 /* ===== メンバー ===== */
 function renderPeople(){const box=$('plist');box.replaceChildren();
@@ -427,32 +518,43 @@ $('padd').onclick=async()=>{const name=$('pname').value.trim(),err=$('perr');
 $('pname').addEventListener('input',()=>$('perr').hidden=true);
 $('pname').addEventListener('keydown',e=>{if(e.key==='Enter')$('padd').click()});
 
-/* ===== 保存（claude.ai では共有データベース、それ以外ではこのブラウザ） ===== */
-let db=null;const LS='topic-space-data';
-function refreshAll(){D.people.sort((a,b)=>(a.order||0)-(b.order||0));renderPeople();renderComments();renderCForm();draw()}
+/* ===== 保存先 =====
+   claude.ai では共有データベース、GitHub Pages などでは Firebase（Firestore＋Googleログイン）、
+   どちらも使えないときはこのブラウザ（localStorage）。どれも同じ形で読み書きする */
+let db=null;const LS='topic-space-v2';
 function setStatus(t){$('status').textContent=t}
-function saveLocal(){try{localStorage.setItem(LS,JSON.stringify({people:D.people,comments:D.comments}))}catch(e){}}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
-async function addPerson(p){const doc={name:p.name,color:p.color,order:Date.now()};
-  if(db){try{await db.collection('people').add(doc);return true}catch(e){setStatus(failMsg(e));return false}}
-  D.people.push({id:uid(),...doc});saveLocal();refreshAll();return true}
-async function savePerson(p){const name=D.editPName.trim();if(!name)return;const patch={name,color:D.editPColor};
-  if(db){try{await db.doc('people/'+p.id).update(patch)}catch(e){setStatus(failMsg(e));return}}
-  else{Object.assign(p,patch);saveLocal()}D.editP=null;refreshAll()}
-async function removePerson(p){const mine=D.comments.filter(c=>c.person===p.id);D.confirm=null;
-  if(db){try{for(const c of mine)await db.doc('comments/'+c.id).delete();await db.doc('people/'+p.id).delete()}catch(e){setStatus(failMsg(e));return}}
-  else{D.comments=D.comments.filter(c=>c.person!==p.id);D.people=D.people.filter(x=>x!==p);saveLocal()}refreshAll()}
-async function addComment(c){const doc={...c,createdAt:Date.now()};D.formPerson=c.person;
-  if(db){try{await db.collection('comments').add(doc);return true}catch(e){setStatus(failMsg(e));return false}}
-  D.comments.push({id:uid(),...doc});saveLocal();refreshAll();return true}
+const failMsg=e=>e&&e.code==='permission-denied'?(D.canWrite?'このアカウントには書き込み権限がありません':'ログインしてください'):'保存できませんでした';
+async function tryWrite(fn){if(!db)return false;try{await fn();return true}catch(e){setStatus(failMsg(e));return false}}
+/* 保存先がまだ空なら、最初の編集の前に初期データ（タグと出来事）を登録する */
+async function seed(){if(D.events.length)return;if(D.seeding)return D.seeding;
+  D.seeding=(async()=>{if(!D.tags.length)for(const t of DEFAULT_TAGS)await db.doc('tags/'+t.id).set({name:t.name,order:t.order});
+    for(const e of DEFAULT_EVENTS){const doc={};EVENT_FIELDS.forEach(k=>doc[k]=e[k]);await db.doc('events/'+e.id).set(doc)}})();
+  try{await D.seeding}finally{D.seeding=null}}
+function refreshAll(){D.people.sort((a,b)=>(a.order||0)-(b.order||0));rebuild();
+  if(!busy($('tagcard')))renderTags();if(!busy($('people')))renderPeople();
+  if(!busy($('detail')))showDetail();else{renderComments()}draw()}
+async function addPerson(p){return tryWrite(()=>db.collection('people').add({name:p.name,color:p.color,order:Date.now()}))}
+async function savePerson(p){const name=D.editPName.trim();if(!name)return;
+  if(await tryWrite(()=>db.doc('people/'+p.id).update({name,color:D.editPColor}))){D.editP=null;refreshAll()}}
+async function removePerson(p){D.confirm=null;
+  if(await tryWrite(async()=>{for(const c of D.comments.filter(c=>c.person===p.id))await db.doc('comments/'+c.id).delete();await db.doc('people/'+p.id).delete()}))refreshAll()}
+async function addComment(c){D.formPerson=c.person;return tryWrite(()=>db.collection('comments').add({...c,createdAt:Date.now()}))}
 async function saveComment(c){const text=D.editDraft.trim();if(!text)return;
-  if(db){try{await db.doc('comments/'+c.id).update({text,updatedAt:Date.now()})}catch(e){setStatus(failMsg(e));return}}
-  else{c.text=text;saveLocal()}D.editC=null;refreshAll()}
-async function removeComment(c){D.confirm=null;
-  if(db){try{await db.doc('comments/'+c.id).delete()}catch(e){setStatus(failMsg(e));return}}
-  else{D.comments=D.comments.filter(x=>x!==c);saveLocal()}refreshAll()}
+  if(await tryWrite(()=>db.doc('comments/'+c.id).update({text,updatedAt:Date.now()}))){D.editC=null;refreshAll()}}
+async function removeComment(c){D.confirm=null;if(await tryWrite(()=>db.doc('comments/'+c.id).delete()))refreshAll()}
 
-/* GitHub Pages など claude.ai の外では Firebase（Firestore＋Googleログイン）に保存する */
+function localAdapter(){let st={};try{st=JSON.parse(localStorage.getItem(LS)||'{}')||{}}catch(e){}
+  const subs={},save=()=>{try{localStorage.setItem(LS,JSON.stringify(st))}catch(e){}};
+  const snap=c=>({docs:Object.entries(st[c]||{}).map(([id,d])=>({id,data:()=>d})),metadata:{fromCache:false}});
+  const emit=c=>(subs[c]||[]).forEach(f=>f(snap(c)));
+  return{collection:c=>({add:async d=>{const id=uid();(st[c]=st[c]||{})[id]=d;save();emit(c);return{id}},
+      onSnapshot:n=>{(subs[c]=subs[c]||[]).push(n);setTimeout(()=>n(snap(c)),0);return()=>{}}}),
+    doc:p=>{const[c,id]=p.split('/');return{
+      set:async d=>{(st[c]=st[c]||{})[id]=d;save();emit(c)},
+      update:async d=>{if(!st[c]||!st[c][id])throw{code:'not-found'};st[c][id]={...st[c][id],...d};save();emit(c)},
+      delete:async()=>{if(st[c])delete st[c][id];save();emit(c)}}}}}
+
 const FB_CONFIG={apiKey:"AIzaSyD9RSsdVXxbKAR9TgM212Bk3_STiECfSOU",authDomain:"tokurona-data.firebaseapp.com",projectId:"tokurona-data",
   storageBucket:"tokurona-data.firebasestorage.app",messagingSenderId:"324276766881",appId:"1:324276766881:web:2b099048d3f509513788e0"};
 const FB='https://www.gstatic.com/firebasejs/10.12.2/';
@@ -462,45 +564,35 @@ async function initFirebase(){
   const wrapSnap=s=>({docs:s.docs.map(d=>({id:d.id,data:()=>d.data()})),metadata:{fromCache:s.metadata.fromCache}});
   const adapter={
     collection:name=>({add:d=>F.addDoc(F.collection(fs,name),d),onSnapshot:(next,err)=>F.onSnapshot(F.collection(fs,name),s=>next(wrapSnap(s)),err)}),
-    doc:path=>({update:p=>F.updateDoc(F.doc(fs,path),p),delete:()=>F.deleteDoc(F.doc(fs,path))})};
+    doc:path=>({set:d=>F.setDoc(F.doc(fs,path),d),update:p=>F.updateDoc(F.doc(fs,path),p),delete:()=>F.deleteDoc(F.doc(fs,path))})};
   const box=$('auth');box.hidden=false;
   const renderAuth=u=>{box.replaceChildren();
     if(u){box.append(h('span',{class:'note',style:'margin:0',text:'ログイン中：'+(u.displayName||u.email||'')}),h('button',{class:'lnk',text:'ログアウト',onclick:()=>G.signOut(auth)}))}
     else box.append(h('button',{class:'btn pri',text:'Googleでログイン',onclick:()=>G.signInWithPopup(auth,new G.GoogleAuthProvider()).catch(e=>setStatus('ログインできませんでした（'+e.code+'）'))}),
-      h('span',{class:'note',style:'margin:0',text:'書き込みはログインした2人だけ'}))};
-  G.onAuthStateChanged(auth,u=>{D.canWrite=!!u;renderAuth(u);refreshAll()});
+      h('span',{class:'note',style:'margin:0',text:'編集とコメントはログインした編集者だけ'}))};
+  G.onAuthStateChanged(auth,u=>{D.canWrite=!!u;if(!u){D.editE=null;D.tagEdit=false}renderAuth(u);refreshAll()});
   return adapter}
-const failMsg=e=>e&&e.code==='permission-denied'?'このアカウントには書き込み権限がありません':'保存できませんでした';
+
+function subscribe(msgs){const names=['people','comments','events','tags'],seen=new Set();
+  const timer=setTimeout(()=>{if(seen.size<names.length)setStatus('共有データにまだ接続できていません。表示が古い可能性があります。')},10000);
+  names.forEach(n=>db.collection(n).onSnapshot(s=>{D[n]=s.docs.map(d=>({id:d.id,...d.data()}));
+      if(!s.metadata.fromCache&&!seen.has(n)){seen.add(n);if(seen.size===names.length){clearTimeout(timer);setStatus(msgs.ok())}}refreshAll()},
+    e=>{clearTimeout(timer);setStatus((n==='events'||n==='tags')?'項目・タグを読み込めませんでした（'+(e&&e.code)+'）。初期データで表示しています。':'共有データを読み込めませんでした（'+(e&&e.code)+'）')}))}
 
 async function initStore(){
-  try{db=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){db=null}
-  if(!db&&!window.claude){try{D.canWrite=false;db=await initFirebase();D.mode='firebase'}catch(e){db=null;D.canWrite=true}}
-  if(db&&D.mode==='firebase'){setStatus('共有データを読み込んでいます…');
-    let got=0;const timer=setTimeout(()=>{if(got<2)setStatus('共有データにまだ接続できていません。')},10000);
-    const done=()=>{if(++got===2){clearTimeout(timer);setStatus('共有保存中：このページを開いた人全員に反映されます。')}};
-    const fail=e=>{clearTimeout(timer);setStatus('共有データを読み込めませんでした（'+(e&&e.code)+'）')};
-    let f1=false,f2=false;
-    db.collection('people').onSnapshot(s=>{D.people=s.docs.map(d=>({id:d.id,...d.data()}));if(!f1){f1=true;done()}refreshAll()},fail);
-    db.collection('comments').onSnapshot(s=>{D.comments=s.docs.map(d=>({id:d.id,...d.data()}));if(!f2){f2=true;done()}refreshAll()},fail);
-    return}
-  if(!db){D.mode='local';try{const s=JSON.parse(localStorage.getItem(LS)||'{}');D.people=s.people||[];D.comments=s.comments||[]}catch(e){}
-    setStatus('このブラウザにだけ保存しています（他の人には共有されません）。');refreshAll();return}
-  D.mode='db';setStatus('共有データを読み込んでいます…');
-  try{const user=await window.claude.use('user');const can=user?await user.can('data.write'):null;if(can===false){D.canWrite=false;refreshAll()}}catch(e){}
-  let got=0;const timer=setTimeout(()=>{if(got<2)setStatus('共有データにまだ接続できていません。表示が古い可能性があります。')},10000);
-  const done=()=>{if(++got===2){clearTimeout(timer);setStatus(D.canWrite?'共有保存中：このページを開ける人全員に反映されます。':'閲覧のみ：コメントを読むことはできますが、書き込めません。')}};
-  let f1=false,f2=false;
-  db.collection('people').onSnapshot(s=>{D.people=s.docs.map(d=>({id:d.id,...d.data()}));if(!s.metadata.fromCache&&!f1){f1=true;done()}refreshAll()},e=>{clearTimeout(timer);setStatus('メンバーを読み込めませんでした（'+e.code+'）')});
-  db.collection('comments').onSnapshot(s=>{D.comments=s.docs.map(d=>({id:d.id,...d.data()}));if(!s.metadata.fromCache&&!f2){f2=true;done()}refreshAll()},e=>{clearTimeout(timer);setStatus('コメントを読み込めませんでした（'+e.code+'）')});
-}
-$('export').onclick=()=>{const json=JSON.stringify({people:D.people,comments:D.comments.map(c=>({...c,eventTitle:BYID[c.ev]?.title}))},null,2);
+  let cdb=null;try{cdb=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){cdb=null}
+  if(cdb){db=cdb;D.mode='db';D.canWrite=true;setStatus('共有データを読み込んでいます…');
+    try{const user=await window.claude.use('user');const can=user?await user.can('data.write'):null;if(can===false)D.canWrite=false}catch(e){}
+    subscribe({ok:()=>D.canWrite?'共有保存中：このページを開ける人全員に反映されます。':'閲覧のみ：読むことはできますが、書き込めません。'});return}
+  if(!window.claude){try{db=await initFirebase();D.mode='firebase';setStatus('共有データを読み込んでいます…');
+    subscribe({ok:()=>'共有保存中：このページを開いた人全員に反映されます。'});return}catch(e){db=null}}
+  db=localAdapter();D.mode='local';D.canWrite=true;
+  subscribe({ok:()=>'このブラウザにだけ保存しています（他の人には共有されません）。'})}
+
+$('export').onclick=()=>{const json=JSON.stringify({people:D.people,comments:D.comments.map(c=>({...c,eventTitle:BYID[c.ev]?.title})),events:D.events,tags:D.tags},null,2);
   const box=$('exportbox');box.value=json;box.hidden=false;
   const p=navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(json):Promise.reject();
   p.then(()=>{$('export').textContent='コピーしました'},()=>{box.focus();box.select();$('export').textContent='下の欄から選択してコピーしてください'})};
-
-/* ===== 概念タグ ===== */
-function setTag(i){S.sel=S.sel===i?-1:i;[...$('tags').children].forEach((b,j)=>b.setAttribute('aria-pressed',String(j===S.sel)));showDetail();draw()}
-TAGS.forEach((t,i)=>{const b=h('button',{class:'chip','aria-pressed':'false',onclick:()=>setTag(i)},t,h('span',{class:'n',text:String(ALL.filter(e=>e.tags.includes(i)).length)}));$('tags').append(b)});
 
 /* ===== 操作 ===== */
 $('year').addEventListener('input',ev=>{S.u=+ev.target.value/1000;draw()});
@@ -521,9 +613,10 @@ sv.addEventListener('pointermove',e=>{if(!drag)return;S.yaw=drag[2]-(e.clientX-d
   document.querySelectorAll('#views button').forEach(x=>x.setAttribute('aria-pressed','false'));draw()});
 const end=()=>{drag=null;sv.classList.remove('dragging')};sv.addEventListener('pointerup',end);sv.addEventListener('pointercancel',end);
 
+rebuild();renderTags();renderPeople();showDetail();
 new ResizeObserver(()=>resize()).observe(sv.parentElement);
 (document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(resize);
-renderPeople();resize();initStore();
+resize();initStore();
 </script>
 
 </body>
