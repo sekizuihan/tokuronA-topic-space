@@ -32,9 +32,6 @@
 body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.6;
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 40px}
 .wrap{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
-header{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px}
-h1{font-size:22px;font-weight:700;margin:0;letter-spacing:.02em;text-wrap:balance}
-header p{margin:0;color:var(--ink-2);font-size:13px;max-width:62ch}
 .bar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}
 .seg{display:inline-flex;border:1px solid var(--line-2);border-radius:8px;overflow:hidden}
 .seg button{font:inherit;font-size:13px;border:0;background:transparent;color:var(--ink-2);padding:6px 14px;cursor:pointer}
@@ -109,11 +106,6 @@ svg text{font-family:var(--font-body)}
 </style>
 
 <div class="wrap">
-  <header>
-    <h1>特論A トピック空間</h1>
-    <p>メディア表現特論A（前林・小林・鈴木）で扱った出来事・作品を、人間中心↔人間以外の視点、感覚・身体↔社会・システム、年代の3軸に置いたマップ。概念はタグとして時代をまたいで出来事をつなぎ、2人の関心はコメントとして色で示す。</p>
-  </header>
-
   <div class="bar">
     <div class="seg" role="group" aria-label="表示モード">
       <button id="m3d" aria-pressed="true">3D</button>
