@@ -156,6 +156,7 @@ svg text{font-family:var(--font-body)}
       </section>
       <section class="card" id="people">
         <h2>メンバー</h2>
+        <div class="row" id="auth" hidden style="margin-bottom:8px"></div>
         <div id="plist"></div>
         <div class="form" id="pform">
           <div class="row"><input type="text" id="pname" class="grow" maxlength="30" placeholder="名前" aria-label="追加するメンバーの名前"><button class="btn pri" id="padd">追加</button></div>
@@ -398,7 +399,7 @@ function renderComments(){const e=S.focus,box=$('clist');if(!e||!box)return;box.
           h('button',{class:'lnk warn',text:del?'本当に削除する':'削除',onclick:()=>del?removeComment(c):askConfirm('c:'+c.id,renderComments)})))}}
     box.append(h('div',{class:'cm'},sw,body))})}
 function renderCForm(){const box=$('cform');if(!box)return;box.replaceChildren();
-  if(!D.canWrite){box.append(h('p',{class:'note',text:'このページは閲覧のみです。コメントするには編集できる共有が必要です。'}));return}
+  if(!D.canWrite){box.append(h('p',{class:'note',text:D.mode==='firebase'?'コメントするには、メンバー欄の「Googleでログイン」からログインしてください。':'このページは閲覧のみです。コメントするには編集できる共有が必要です。'}));return}
   if(!D.people.length){box.append(h('p',{class:'note',text:'先に右下の「メンバー」で名前を追加してください。'}));return}
   if(!personById(D.formPerson))D.formPerson=D.people[0].id;
   const sel=h('select',{'aria-label':'コメントする人'});D.people.forEach(p=>{const o=h('option',{value:p.id,text:p.name});if(p.id===D.formPerson)o.selected=true;sel.append(o)});
@@ -441,26 +442,55 @@ function setStatus(t){$('status').textContent=t}
 function saveLocal(){try{localStorage.setItem(LS,JSON.stringify({people:D.people,comments:D.comments}))}catch(e){}}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
 async function addPerson(p){const doc={name:p.name,color:p.color,order:Date.now()};
-  if(db){try{await db.collection('people').add(doc);return true}catch(e){return false}}
+  if(db){try{await db.collection('people').add(doc);return true}catch(e){setStatus(failMsg(e));return false}}
   D.people.push({id:uid(),...doc});saveLocal();refreshAll();return true}
 async function savePerson(p){const name=D.editPName.trim();if(!name)return;const patch={name,color:D.editPColor};
-  if(db){try{await db.doc('people/'+p.id).update(patch)}catch(e){setStatus('保存できませんでした');return}}
+  if(db){try{await db.doc('people/'+p.id).update(patch)}catch(e){setStatus(failMsg(e));return}}
   else{Object.assign(p,patch);saveLocal()}D.editP=null;refreshAll()}
 async function removePerson(p){const mine=D.comments.filter(c=>c.person===p.id);D.confirm=null;
-  if(db){try{for(const c of mine)await db.doc('comments/'+c.id).delete();await db.doc('people/'+p.id).delete()}catch(e){setStatus('削除できませんでした');return}}
+  if(db){try{for(const c of mine)await db.doc('comments/'+c.id).delete();await db.doc('people/'+p.id).delete()}catch(e){setStatus(failMsg(e));return}}
   else{D.comments=D.comments.filter(c=>c.person!==p.id);D.people=D.people.filter(x=>x!==p);saveLocal()}refreshAll()}
 async function addComment(c){const doc={...c,createdAt:Date.now()};D.formPerson=c.person;
-  if(db){try{await db.collection('comments').add(doc);return true}catch(e){return false}}
+  if(db){try{await db.collection('comments').add(doc);return true}catch(e){setStatus(failMsg(e));return false}}
   D.comments.push({id:uid(),...doc});saveLocal();refreshAll();return true}
 async function saveComment(c){const text=D.editDraft.trim();if(!text)return;
-  if(db){try{await db.doc('comments/'+c.id).update({text,updatedAt:Date.now()})}catch(e){setStatus('保存できませんでした');return}}
+  if(db){try{await db.doc('comments/'+c.id).update({text,updatedAt:Date.now()})}catch(e){setStatus(failMsg(e));return}}
   else{c.text=text;saveLocal()}D.editC=null;refreshAll()}
 async function removeComment(c){D.confirm=null;
-  if(db){try{await db.doc('comments/'+c.id).delete()}catch(e){setStatus('削除できませんでした');return}}
+  if(db){try{await db.doc('comments/'+c.id).delete()}catch(e){setStatus(failMsg(e));return}}
   else{D.comments=D.comments.filter(x=>x!==c);saveLocal()}refreshAll()}
+
+/* GitHub Pages など claude.ai の外では Firebase（Firestore＋Googleログイン）に保存する */
+const FB_CONFIG={apiKey:"AIzaSyD9RSsdVXxbKAR9TgM212Bk3_STiECfSOU",authDomain:"tokurona-data.firebaseapp.com",projectId:"tokurona-data",
+  storageBucket:"tokurona-data.firebasestorage.app",messagingSenderId:"324276766881",appId:"1:324276766881:web:2b099048d3f509513788e0"};
+const FB='https://www.gstatic.com/firebasejs/10.12.2/';
+async function initFirebase(){
+  const [A,F,G]=await Promise.all([import(FB+'firebase-app.js'),import(FB+'firebase-firestore.js'),import(FB+'firebase-auth.js')]);
+  const app=A.initializeApp(FB_CONFIG),fs=F.getFirestore(app),auth=G.getAuth(app);
+  const wrapSnap=s=>({docs:s.docs.map(d=>({id:d.id,data:()=>d.data()})),metadata:{fromCache:s.metadata.fromCache}});
+  const adapter={
+    collection:name=>({add:d=>F.addDoc(F.collection(fs,name),d),onSnapshot:(next,err)=>F.onSnapshot(F.collection(fs,name),s=>next(wrapSnap(s)),err)}),
+    doc:path=>({update:p=>F.updateDoc(F.doc(fs,path),p),delete:()=>F.deleteDoc(F.doc(fs,path))})};
+  const box=$('auth');box.hidden=false;
+  const renderAuth=u=>{box.replaceChildren();
+    if(u){box.append(h('span',{class:'note',style:'margin:0',text:'ログイン中：'+(u.displayName||u.email||'')}),h('button',{class:'lnk',text:'ログアウト',onclick:()=>G.signOut(auth)}))}
+    else box.append(h('button',{class:'btn pri',text:'Googleでログイン',onclick:()=>G.signInWithPopup(auth,new G.GoogleAuthProvider()).catch(e=>setStatus('ログインできませんでした（'+e.code+'）'))}),
+      h('span',{class:'note',style:'margin:0',text:'書き込みはログインした2人だけ'}))};
+  G.onAuthStateChanged(auth,u=>{D.canWrite=!!u;renderAuth(u);refreshAll()});
+  return adapter}
+const failMsg=e=>e&&e.code==='permission-denied'?'このアカウントには書き込み権限がありません':'保存できませんでした';
 
 async function initStore(){
   try{db=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){db=null}
+  if(!db&&!window.claude){try{D.canWrite=false;db=await initFirebase();D.mode='firebase'}catch(e){db=null;D.canWrite=true}}
+  if(db&&D.mode==='firebase'){setStatus('共有データを読み込んでいます…');
+    let got=0;const timer=setTimeout(()=>{if(got<2)setStatus('共有データにまだ接続できていません。')},10000);
+    const done=()=>{if(++got===2){clearTimeout(timer);setStatus('共有保存中：このページを開いた人全員に反映されます。')}};
+    const fail=e=>{clearTimeout(timer);setStatus('共有データを読み込めませんでした（'+(e&&e.code)+'）')};
+    let f1=false,f2=false;
+    db.collection('people').onSnapshot(s=>{D.people=s.docs.map(d=>({id:d.id,...d.data()}));if(!f1){f1=true;done()}refreshAll()},fail);
+    db.collection('comments').onSnapshot(s=>{D.comments=s.docs.map(d=>({id:d.id,...d.data()}));if(!f2){f2=true;done()}refreshAll()},fail);
+    return}
   if(!db){D.mode='local';try{const s=JSON.parse(localStorage.getItem(LS)||'{}');D.people=s.people||[];D.comments=s.comments||[]}catch(e){}
     setStatus('このブラウザにだけ保存しています（他の人には共有されません）。');refreshAll();return}
   D.mode='db';setStatus('共有データを読み込んでいます…');
